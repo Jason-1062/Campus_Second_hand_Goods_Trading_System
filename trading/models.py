@@ -100,8 +100,8 @@ class Item(models.Model):
             models.Index(fields=['created_at'], name='idx_item_created_at'),
         ]
         constraints = [
-            models.CheckConstraint(condition=models.Q(price__gte=0), name='chk_item_price_gte_0'),
-            models.CheckConstraint(condition=models.Q(quantity__gte=0), name='chk_item_qty_gte_0'),
+            models.CheckConstraint(check=models.Q(price__gte=0), name='chk_item_price_gte_0'),
+            models.CheckConstraint(check=models.Q(quantity__gte=0), name='chk_item_qty_gte_0'),
         ]
 
 
@@ -120,7 +120,7 @@ class CartItem(models.Model):
             models.Index(fields=['item'], name='idx_cart_item'),
         ]
         constraints = [
-            models.CheckConstraint(condition=models.Q(quantity__gt=0), name='chk_cart_qty_gt_0'),
+            models.CheckConstraint(check=models.Q(quantity__gt=0), name='chk_cart_qty_gt_0'),
         ]
 
 
@@ -165,8 +165,8 @@ class Transaction(models.Model):
             models.Index(fields=['item', 'created_at'], name='idx_trans_item_ct'),
         ]
         constraints = [
-            models.CheckConstraint(condition=models.Q(quantity__gt=0), name='chk_trans_qty_gt_0'),
-            models.CheckConstraint(condition=~models.Q(buyer=models.F('seller')), name='chk_trans_buyer_neq_seller'),
+            models.CheckConstraint(check=models.Q(quantity__gt=0), name='chk_trans_qty_gt_0'),
+            models.CheckConstraint(check=~models.Q(buyer=models.F('seller')), name='chk_trans_buyer_neq_seller'),
         ]
 
 
@@ -184,7 +184,7 @@ class Conversation(models.Model):
         constraints = [
             models.UniqueConstraint(fields=['user_a', 'user_b'], name='uniq_conversation_pair'),
             models.CheckConstraint(
-                condition=(
+                check=(
                     models.Q(user_a__isnull=True)
                     | models.Q(user_b__isnull=True)
                     | models.Q(user_a__lt=models.F('user_b'))
@@ -192,7 +192,7 @@ class Conversation(models.Model):
                 name='chk_conversation_ordered',
             ),
             models.CheckConstraint(
-                condition=(
+                check=(
                     models.Q(user_a__isnull=True)
                     | models.Q(user_b__isnull=True)
                     | ~models.Q(user_a=models.F('user_b'))

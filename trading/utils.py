@@ -11,7 +11,8 @@ def get_user_listing_exchange_items(user):
         seller=user,
         status__in=['on_shelf', 'delisted'],
         quantity__gt=0,
-        transaction_type__in=['sell', 'exchange', 'both']
+        transaction_type__in=['sell', 'exchange', 'both'],
+        origin='original'  # 只包括用户自己发布的商品，不包括购买来的商品
     )
 
 
