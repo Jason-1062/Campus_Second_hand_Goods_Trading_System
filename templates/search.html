@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<section class="hero-card text-center mb-4">
+    <form method="get" class="filter-form">
+        <div class="row g-3 align-items-end justify-content-center">
+            <div class="col-md-5">
+                <label class="form-label text-uppercase small" for="searchQ">关键词</label>
+                <input type="text" id="searchQ" name="q" class="form-control" placeholder="输入商品名或描述" value="{{ filters.q }}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label text-uppercase small mb-1">交易方式</label>
+                <div class="btn-group w-100" role="group">
+                    <input type="radio" class="btn-check" name="trans_type" id="trans_all" value="" {% if not filters.trans_type %}checked{% endif %} autocomplete="off" onchange="this.form.submit()">
+                    <label class="btn btn-outline-light" for="trans_all">全部</label>
+                    <input type="radio" class="btn-check" name="trans_type" id="trans_sell" value="sell" {% if filters.trans_type == 'sell' %}checked{% endif %} autocomplete="off" onchange="this.form.submit()">
+                    <label class="btn btn-outline-light" for="trans_sell">售卖</label>
+                    <input type="radio" class="btn-check" name="trans_type" id="trans_exchange" value="exchange" {% if filters.trans_type == 'exchange' %}checked{% endif %} autocomplete="off" onchange="this.form.submit()">
+                    <label class="btn btn-outline-light" for="trans_exchange">交换</label>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label text-uppercase small mb-1" for="searchSort">排序</label>
+                <select class="form-select" id="searchSort" name="sort" onchange="this.form.submit()">
+                    <option value="" {% if not filters.sort %}selected{% endif %}>最新优先</option>
+                    <option value="price_asc" {% if filters.sort == 'price_asc' %}selected{% endif %}>价格从低到高</option>
+                    <option value="price_desc" {% if filters.sort == 'price_desc' %}selected{% endif %}>价格从高到低</option>
+                    <option value="sales" {% if filters.sort == 'sales' %}selected{% endif %}>热度优先</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-grid">
+                <button type="submit" class="btn btn-primary">搜索</button>
+            </div>
+        </div>
+    </form>
+</section>
+<section>
+    <div class="section-heading mb-3">
+        <h3>🔍 搜索结果</h3>
+        {% if filters.q or filters.trans_type or filters.sort %}
+            <small class="text-muted">已应用筛选条件，可清空后查看全部</small>
+        {% endif %}
+    </div>
+    <div class="row g-3">
+        {% for item in items %}
+        <div class="col-xl-3 col-lg-4 col-sm-6">
+            <a href="{% url 'item_detail' item.pk %}" class="text-decoration-none text-reset">
+            <article class="market-card h-100">
+                <div class="market-media {% if not item.is_available %}soldout{% endif %}">
+                    {% if item.image %}
+                        <img src="{{ item.image.url }}" alt="{{ item.name }}">
+                    {% else %}
+                        <div class="placeholder">暂无图片</div>
+                    {% endif %}
+                    <span class="chip chip-{{ item.transaction_type }}">{{ item.get_transaction_type_display }}</span>
+                    {% if not item.is_available %}
+                        <span class="overlay-text">已售罄</span>
+                    {% endif %}
+                </div>
+                <div class="market-body">
+                    <div class="d-flex justify-content-between mb-2">
+                        <h5 class="mb-0 text-truncate">{{ item.name }}</h5>
+                        <small class="text-muted">{{ item.created_at|date:"m-d" }}</small>
+                    </div>
+                    <p class="text-muted small mb-3 text-truncate">{{ item.description }}</p>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="price">¥{{ item.price }}</span>
+                        <span class="seller-tag">{{ item.seller.username }}</span>
+                    </div>
+                    <div class="d-flex align-items-center mb-2">
+                        <span class="inventory-pill">库存 {{ item.quantity }}</span>
+                    </div>
+                </div>
+            </article>
+            </a>
+        </div>
+        {% empty %}
+        <div class="col-12 text-center py-5">
+            <p class="text-muted">未找到相关商品，请尝试更换关键词或筛选条件。</p>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% if is_paginated %}
+<div class="d-flex justify-content-center mt-4">
+    <nav>
+        <ul class="pagination glass-pagination">
+            {% if page_obj.has_previous %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ filters.q }}&trans_type={{ filters.trans_type }}&sort={{ filters.sort }}">上一页</a></li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+            {% if page_obj.has_next %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ filters.q }}&trans_type={{ filters.trans_type }}&sort={{ filters.sort }}">下一页</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+</div>
+{% endif %}
+{% endblock %}

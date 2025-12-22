@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<section class="hero-card text-center mb-4 d-flex flex-column align-items-center justify-content-center w-100" style="min-height: 180px; max-width: 100%; margin: 0 auto;">
+    <p class="text-muted mb-2">Campus Swap Hub</p>
+    <h1 class="hero-title mb-2">发现、交换与售卖校园好物</h1>
+    <p class="lead mb-3">精准搜索 + 实时库存，让校内闲置流转更高效、安全。</p>
+</section>
+<div class="search-area w-100 mb-4 d-flex justify-content-center" style="max-width: 100%; margin: 0 auto;">
+    <form method="get" action="{% url 'search' %}" class="filter-form w-100" style="max-width:600px; margin:0 auto;">
+        <div class="input-group input-group-lg rounded-pill shadow-lg w-100">
+            <input type="text" name="q" class="form-control rounded-start-pill" placeholder="输入商品名或描述" value="{{ filters.q }}" style="font-size: 1.15rem;">
+            <button type="submit" class="btn btn-primary rounded-end-pill px-4" style="font-size: 1.08rem;">🔍 搜索</button>
+        </div>
+    </form>
+</div>
+{% if hot_items %}
+<section class="mb-5">
+    <div class="section-heading">
+        <h3>🔥 热门推荐</h3>
+        <p class="text-muted mb-0">根据在售数量与浏览热度实时筛选</p>
+    </div>
+    <div class="row g-3">
+        {% for item in hot_items %}
+        <div class="col-xl-3 col-lg-4 col-sm-6">
+            <a href="{% url 'item_detail' item.pk %}" class="text-decoration-none text-reset market-card-link">
+            <article class="market-card h-100">
+                <div class="market-media {% if not item.is_available %}soldout{% endif %}">
+                    {% if item.image %}
+                        <img src="{{ item.image.url }}" alt="{{ item.name }}">
+                    {% else %}
+                        <div class="placeholder">暂无图片</div>
+                    {% endif %}
+                    <span class="chip chip-{{ item.transaction_type }}">{{ item.get_transaction_type_display }}</span>
+                    {% if not item.is_available %}
+                        <span class="overlay-text">已售罄</span>
+                    {% endif %}
+                </div>
+                <div class="market-body">
+                    <div class="d-flex justify-content-between mb-2">
+                        <h5 class="mb-0 text-truncate">{{ item.name }}</h5>
+                        <small class="text-muted">{{ item.created_at|date:"m-d" }}</small>
+                    </div>
+                    <p class="text-muted small mb-3 text-truncate">{{ item.description }}</p>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="price">¥{{ item.price }}</span>
+                        <span class="seller-tag">{{ item.seller.username }}</span>
+                    </div>
+                    <div class="d-flex align-items-center mb-2">
+                        <span class="inventory-pill">库存 {{ item.quantity }}</span>
+                    </div>
+                </div>
+            </article>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+<section>
+    <div class="section-heading mb-3">
+        <h3>📦 最新上架</h3>
+    </div>
+    <div class="row g-3">
+        {% for item in items %}
+        <div class="col-xl-3 col-lg-4 col-sm-6">
+            <a href="{% url 'item_detail' item.pk %}" class="text-decoration-none text-reset market-card-link">
+            <article class="market-card h-100">
+                <div class="market-media {% if not item.is_available %}soldout{% endif %}">
+                    {% if item.image %}
+                        <img src="{{ item.image.url }}" alt="{{ item.name }}">
+                    {% else %}
+                        <div class="placeholder">暂无图片</div>
+                    {% endif %}
+                    <span class="chip chip-{{ item.transaction_type }}">{{ item.get_transaction_type_display }}</span>
+                    {% if not item.is_available %}
+                        <span class="overlay-text">已售罄</span>
+                    {% endif %}
+                </div>
+                <div class="market-body">
+                    <div class="d-flex justify-content-between mb-2">
+                        <h5 class="mb-0 text-truncate">{{ item.name }}</h5>
+                        <small class="text-muted">{{ item.created_at|date:"m-d" }}</small>
+                    </div>
+                    <p class="text-muted small mb-3 text-truncate">{{ item.description }}</p>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="price">¥{{ item.price }}</span>
+                        <span class="seller-tag">{{ item.seller.username }}</span>
+                    </div>
+                    <div class="d-flex align-items-center mb-2">
+                        <span class="inventory-pill">库存 {{ item.quantity }}</span>
+                    </div>
+                </div>
+            </article>
+            </a>
+        </div>
+        {% empty %}
+        <div class="col-12 text-center py-5">
+            <p class="text-muted">暂未找到匹配的商品，尝试调整筛选条件。</p>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% if is_paginated %}
+<div class="d-flex justify-content-center mt-4">
+    <nav>
+        <ul class="pagination glass-pagination">
+            {% if page_obj.has_previous %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ filters.q }}&trans_type={{ filters.trans_type }}&sort={{ filters.sort }}">上一页</a></li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+            {% if page_obj.has_next %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ filters.q }}&trans_type={{ filters.trans_type }}&sort={{ filters.sort }}">下一页</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+</div>
+{% endif %}
+{% endblock %}

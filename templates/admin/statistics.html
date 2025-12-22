@@ -1,0 +1,258 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2 class="mb-4">📊 管理员：交易统计与操作</h2>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="glass-card">
+            <h4>总体统计</h4>
+            <div class="row g-3">
+                <div class="col-md-3"><div class="p-3 border rounded" style="background: transparent;">
+                    <div class="text-muted">交易总数</div>
+                    <div class="h4 mb-0">{{ totals.transaction_count }}</div>
+                </div></div>
+                <div class="col-md-3"><div class="p-3 border rounded" style="background: transparent;">
+                    <div class="text-muted">购买交易数</div>
+                    <div class="h4 mb-0">{{ totals.buy_count }}</div>
+                </div></div>
+                <div class="col-md-3"><div class="p-3 border rounded" style="background: transparent;">
+                    <div class="text-muted">交换交易数</div>
+                    <div class="h4 mb-0">{{ totals.exchange_count }}</div>
+                </div></div>
+                <div class="col-md-3"><div class="p-3 border rounded" style="background: transparent;">
+                    <div class="text-muted">购买成交额（合计）</div>
+                    <div class="h4 mb-0">￥{{ totals.buy_amount_sum }}</div>
+                </div></div>
+            </div>
+            <div class="text-muted tiny mt-2">说明：成交额仅统计 transaction_type=buy 的 quantity × item.price。</div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="glass-card">
+            <h4>交易类型分布</h4>
+            <table class="table table-hover" style="background: transparent;">
+                <thead>
+                    <tr>
+                        <th>类型</th>
+                        <th>数量</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for stat in type_stats %}
+                    <tr>
+                        <td>
+                            {% if stat.transaction_type == 'buy' %}购买
+                            {% elif stat.transaction_type == 'exchange' %}交换
+                            {% else %}{{ stat.transaction_type }}
+                            {% endif %}
+                        </td>
+                        <td>{{ stat.count }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="glass-card">
+            <h4>交易状态分布</h4>
+            <table class="table table-hover" style="background: transparent;">
+                <thead>
+                    <tr>
+                        <th>状态</th>
+                        <th>数量</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for stat in status_stats %}
+                    <tr>
+                        <td>
+                            {% if stat.status == 'pending' %}待确认
+                            {% elif stat.status == 'confirmed' %}已确认
+                            {% elif stat.status == 'completed' %}已完成
+                            {% elif stat.status == 'cancelled' %}已取消
+                            {% else %}{{ stat.status }}
+                            {% endif %}
+                        </td>
+                        <td>{{ stat.count }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="glass-card">
+            <h4>管理员操作：最近商品（可下架）</h4>
+            <div class="table-responsive">
+                <table class="table table-hover" style="background: transparent;">
+                    <thead>
+                        <tr>
+                            <th>发布时间</th>
+                            <th>卖家</th>
+                            <th>商品</th>
+                            <th>类型</th>
+                            <th>库存</th>
+                            <th>状态</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in recent_items %}
+                        <tr>
+                            <td>{{ item.created_at|date:"Y-m-d H:i" }}</td>
+                            <td>{{ item.seller.username }}</td>
+                            <td>{{ item.name }}</td>
+                            <td>{{ item.get_transaction_type_display }}</td>
+                            <td>{{ item.quantity }}</td>
+                            <td>{{ item.get_status_display }}</td>
+                            <td>
+                                {% if item.status == 'on_shelf' %}
+                                <form action="{% url 'admin_delist_item' item.pk %}" method="post" class="d-inline">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-warning">下架</button>
+                                </form>
+                                {% else %}
+                                    <span class="text-muted">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="text-muted tiny">注意：管理员下架仅修改商品状态为“下架”，不会改变商品归属。</div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="glass-card">
+            <h4>用户活跃度统计</h4>
+            <div class="table-responsive">
+                <table class="table table-hover" style="background: transparent;">
+                    <thead>
+                        <tr>
+                            <th>用户名</th>
+                            <th>学校</th>
+                            <th>身份</th>
+                            <th>发布商品数</th>
+                            <th>卖出交易数</th>
+                            <th>买入交易数</th>
+                            <th>注册时间</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for user in user_stats %}
+                        <tr>
+                            <td>{{ user.username }}</td>
+                            <td>{{ user.school }}</td>
+                            <td>{{ user.get_role_display }}</td>
+                            <td>{{ user.item_count }}</td>
+                            <td>{{ user.sell_count }}</td>
+                            <td>{{ user.buy_count }}</td>
+                            <td>{{ user.date_joined|date:"Y-m-d" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="glass-card">
+            <h4>管理员操作：最近交易记录（可强制取消）</h4>
+            <div class="table-responsive">
+                <table class="table table-hover" style="background: transparent;">
+                    <thead>
+                        <tr>
+                            <th>时间</th>
+                            <th>买家</th>
+                            <th>卖家</th>
+                            <th>商品</th>
+                            <th>类型</th>
+                            <th>状态</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for trans in recent_transactions %}
+                        <tr>
+                            <td>{{ trans.created_at|date:"Y-m-d H:i" }}</td>
+                            <td>{{ trans.buyer.username }}</td>
+                            <td>{{ trans.seller.username }}</td>
+                            <td>{{ trans.item.name }}</td>
+                            <td><span class="chip chip-{{ trans.transaction_type }}">{{ trans.get_transaction_type_display }}</span></td>
+                            <td><span class="status-chip status-{{ trans.status }}">{{ trans.get_status_display }}</span></td>
+                            <td>
+                                {% if trans.status != 'cancelled' and trans.status != 'completed' %}
+                                <form action="{% url 'admin_force_cancel_transaction' trans.pk %}" method="post" class="d-inline" onsubmit="return confirm('确认强制取消该交易？该操作会回滚库存，但不会改变任何权属。');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">强制取消</button>
+                                </form>
+                                {% else %}
+                                    <span class="text-muted">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="text-muted tiny">注意：强制取消仅将交易置为“已取消”并回滚库存，不会创建/转移任何商品权属。</div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="glass-card">
+            <h4>用户活跃度统计</h4>
+            <div class="table-responsive">
+                <table class="table table-hover" style="background: transparent;">
+                    <thead>
+                        <tr>
+                            <th>用户名</th>
+                            <th>学校</th>
+                            <th>身份</th>
+                            <th>发布商品数</th>
+                            <th>卖出交易数</th>
+                            <th>买入交易数</th>
+                            <th>注册时间</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for user in user_stats %}
+                        <tr>
+                            <td>{{ user.username }}</td>
+                            <td>{{ user.school }}</td>
+                            <td>{{ user.get_role_display }}</td>
+                            <td>{{ user.item_count }}</td>
+                            <td>{{ user.sell_count }}</td>
+                            <td>{{ user.buy_count }}</td>
+                            <td>{{ user.date_joined|date:"Y-m-d" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

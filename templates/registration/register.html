@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="glass-card-hover p-4">
+            <h2 class="text-center mb-4">注册新用户</h2>
+            <form method="post">
+                {% csrf_token %}
+                {{ form|crispy }}
+                <div class="d-grid gap-2 mt-4">
+                    <button type="submit" class="btn btn-success">注册</button>
+                </div>
+            </form>
+            <div class="text-center mt-3">
+                <a href="{% url 'login' %}" class="text-decoration-none">已有账号？去登录</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,153 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="cart-page">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div>
+            <h2 class="mb-1">我的购物车</h2>
+            <p class="text-muted mb-0">分为售卖与交换专区，随时掌握每件心仪物品的状态</p>
+        </div>
+        <a href="{% url 'index' %}" class="btn btn-outline-info">继续逛逛</a>
+    </div>
+
+    {% if not sell_items and not exchange_items %}
+        <div class="glass-card p-5 text-center">
+            <p class="lead mb-4">购物车还是空的，去发现更多好物吧！</p>
+            <a href="{% url 'index' %}" class="btn btn-primary">立即去逛逛</a>
+        </div>
+    {% else %}
+        <div class="cart-section glass-card mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
+                <div>
+                    <h4 class="mb-1">售卖专区</h4>
+                    <p class="text-muted mb-0">支持直接购买的商品，可多选一键结算</p>
+                </div>
+                {% if sell_items %}
+                <div class="text-muted small">共 {{ sell_items|length }} 件</div>
+                {% endif %}
+            </div>
+
+            {% if sell_items %}
+            <form method="post" action="{% url 'cart_bulk_checkout' %}" class="cart-sell-form">
+                {% csrf_token %}
+                <div class="cart-card-stack">
+                    {% for cart_item in sell_items %}
+                        {% with item=cart_item.item %}
+                        <div class="cart-card {% if not item.is_available %}cart-card-unavailable{% endif %}">
+                            <div class="cart-card-select">
+                                <input class="form-check-input" type="checkbox" name="cart_item_ids" value="{{ cart_item.pk }}" {% if not item.is_available %}disabled{% endif %}>
+                                <span class="form-check-label">选择</span>
+                            </div>
+                            <a href="{% url 'item_detail' item.pk %}" class="cart-card-link">
+                                <div class="cart-card-media">
+                                    {% if item.image %}
+                                        <img src="{{ item.image.url }}" alt="{{ item.name }}">
+                                    {% else %}
+                                        <div class="cart-card-placeholder">暂无图片</div>
+                                    {% endif %}
+                                </div>
+                                <div class="cart-card-info">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <h5 class="mb-1">{{ item.name }}</h5>
+                                        <span class="cart-card-price">¥{{ item.price }}</span>
+                                    </div>
+                                    <p class="text-muted small mb-1">库存：{{ item.quantity }}</p>
+                                    <p class="text-muted small mb-2">卖家：{{ item.seller.username }}</p>
+                                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                                        <span class="chip chip-{{ item.transaction_type }}">{{ item.get_transaction_type_display }}</span>
+                                        <span class="status-chip status-{{ item.status }}">{{ item.get_status_display }}</span>
+                                    </div>
+                                </div>
+                            </a>
+                            <div class="cart-card-quantity">
+                                <label class="form-label small mb-1" for="quantity_{{ cart_item.pk }}">购买数量</label>
+                                <input type="number" class="form-control form-control-sm" id="quantity_{{ cart_item.pk }}" name="quantity_{{ cart_item.pk }}" value="{{ cart_item.quantity }}" min="1" max="{{ item.quantity }}" {% if not item.is_available %}disabled{% endif %}>
+                                <small class="text-muted">最多 {{ item.quantity }} 件</small>
+                            </div>
+                            <div class="cart-card-actions">
+                                <a href="{% url 'remove_from_cart' cart_item.pk %}" class="btn btn-sm btn-outline-danger">移除</a>
+                            </div>
+                            {% if not item.is_available %}
+                            <div class="cart-card-mask">
+                                {% if item.quantity <= 0 %}
+                                    <span>已售罄</span>
+                                {% else %}
+                                    <span>已下架 / 不可购买</span>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endwith %}
+                    {% endfor %}
+                </div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-3">
+                    <div class="text-muted small">勾选有效商品后可一键生成订单</div>
+                    <button type="submit" class="btn btn-success" {% if not sell_available %}disabled{% endif %}>一键结算</button>
+                </div>
+            </form>
+            {% else %}
+                <p class="text-muted mb-0">暂无可购买的商品</p>
+            {% endif %}
+        </div>
+
+        <div class="cart-section glass-card">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
+                <div>
+                    <h4 class="mb-1">交换专区</h4>
+                    <p class="text-muted mb-0">适合以物换物的商品，点击卡片去发起交换</p>
+                </div>
+                {% if exchange_items %}
+                <div class="text-muted small">共 {{ exchange_items|length }} 件</div>
+                {% endif %}
+            </div>
+
+            {% if exchange_items %}
+                <div class="cart-card-stack">
+                    {% for cart_item in exchange_items %}
+                        {% with item=cart_item.item %}
+                        <div class="cart-card cart-card-exchange {% if not item.is_available %}cart-card-unavailable{% endif %}">
+                            <a href="{% url 'item_detail' item.pk %}" class="cart-card-link">
+                                <div class="cart-card-media">
+                                    {% if item.image %}
+                                        <img src="{{ item.image.url }}" alt="{{ item.name }}">
+                                    {% else %}
+                                        <div class="cart-card-placeholder">暂无图片</div>
+                                    {% endif %}
+                                </div>
+                                <div class="cart-card-info">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <h5 class="mb-1">{{ item.name }}</h5>
+                                        <span class="badge bg-info-subtle text-info">支持交换</span>
+                                    </div>
+                                    <p class="text-muted small mb-1">库存：{{ item.quantity }}</p>
+                                    <p class="text-muted small mb-2">卖家：{{ item.seller.username }}</p>
+                                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                                        <span class="chip chip-{{ item.transaction_type }}">{{ item.get_transaction_type_display }}</span>
+                                        <span class="status-chip status-{{ item.status }}">{{ item.get_status_display }}</span>
+                                    </div>
+                                </div>
+                            </a>
+                            <div class="cart-card-actions">
+                                <a href="{% url 'item_detail' item.pk %}" class="btn btn-sm btn-outline-primary">去交换</a>
+                                <a href="{% url 'remove_from_cart' cart_item.pk %}" class="btn btn-sm btn-outline-danger">移除</a>
+                            </div>
+                            {% if not item.is_available %}
+                            <div class="cart-card-mask">
+                                {% if item.quantity <= 0 %}
+                                    <span>已交换完</span>
+                                {% else %}
+                                    <span>已下架 / 不可交换</span>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endwith %}
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-muted mb-0">暂无交换类商品</p>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

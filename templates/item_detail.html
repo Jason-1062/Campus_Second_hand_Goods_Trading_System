@@ -1,0 +1,228 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-md-6">
+        <div class="glass-card p-3">
+            {% if item.image %}
+            <img src="{{ item.image.url }}" class="img-fluid rounded w-100" alt="{{ item.name }}">
+            {% else %}
+            <div class="bg-secondary rounded d-flex align-items-center justify-content-center" style="height: 400px;">
+                <span class="h3">暂无图片</span>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="glass-card p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+                <h2 class="mb-3">{{ item.name }}</h2>
+                <div class="mb-3 d-flex flex-wrap gap-3 align-items-center">
+                    <span class="h3 text-info mb-0">¥{{ item.price }}</span>
+                    <span class="chip chip-{{ item.transaction_type }}">{{ item.get_transaction_type_display }}</span>
+                    <span class="status-chip status-{{ item.status }}">{{ item.get_status_display }}</span>
+                    <span class="badge bg-dark text-light text-uppercase">库存：{{ item.quantity }}</span>
+                </div>
+                <div class="mb-4">
+                    <h5>商品描述</h5>
+                    <p class="text-muted">{{ item.description }}</p>
+                </div>
+                <div class="mb-4">
+                    <p><strong>卖家：</strong> {{ item.seller.username }} ({{ item.seller.school }})</p>
+                    <p><strong>发布时间：</strong> {{ item.created_at }}</p>
+                </div>
+            </div>
+            <div>
+            {% if user.is_authenticated and user != item.seller and item.is_available %}
+                <div class="glass-card p-3 mt-3">
+                    {% if item.transaction_type == 'sell' or item.transaction_type == 'both' %}
+                    <form action="{% url 'create_order' item.pk %}" method="post" class="mb-3">
+                        {% csrf_token %}
+                        <input type="hidden" name="trans_type" value="buy">
+                        <label class="form-label text-muted small">购买数量</label>
+                        <div class="input-group mb-3">
+                            <span class="input-group-text">件数</span>
+                            <input type="number" class="form-control" name="quantity" value="1" min="1" max="{{ item.quantity }}">
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">立即购买</button>
+                    </form>
+                    {% endif %}
+
+                    {% if item.transaction_type == 'exchange' or item.transaction_type == 'both' %}
+                    <button type="button" class="btn btn-success w-100 mb-3" data-bs-toggle="modal" data-bs-target="#exchangeModal">
+                        申请交换
+                    </button>
+                    {% endif %}
+
+                    <form action="{% url 'add_to_cart' item.pk %}" method="post" class="d-flex gap-3 align-items-end">
+                        {% csrf_token %}
+                        <div class="flex-grow-1">
+                            <label class="form-label text-muted small" for="cartQuantity">加入购物车数量</label>
+                            <input type="number" class="form-control" id="cartQuantity" name="quantity" value="1" min="1" max="{{ item.quantity }}">
+                        </div>
+                        <button type="submit" class="btn glass-btn align-self-end">加入购物车</button>
+                    </form>
+                    <a href="{% url 'start_chat' item.pk %}" class="btn btn-outline-info w-100 mt-3">💬 联系卖家</a>
+                </div>
+            {% elif user == item.seller %}
+                <div class="d-grid gap-2 mt-3">
+                    <a href="{% url 'edit_item' item.pk %}" class="btn btn-warning">编辑商品</a>
+                    <a href="{% url 'toggle_item_status' item.pk %}" class="btn btn-outline-light">
+                        {% if item.status == 'on_shelf' %}下架商品{% else %}重新上架{% endif %}
+                    </a>
+                </div>
+            {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Exchange Modal -->
+<div class="modal fade" id="exchangeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content glass-card-hover">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title">选择用于交换的物品</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form action="{% url 'create_order' item.pk %}" method="post" enctype="multipart/form-data" id="exchangeForm">
+                {% csrf_token %}
+                <input type="hidden" name="trans_type" value="exchange">
+                <div class="modal-body">
+                    <p class="text-muted small mb-4">可勾选多个自有商品，或直接上传新的交换商品，至少提供一件才能提交。</p>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold" for="exchangeQuantity">需要交换的数量</label>
+                        <input type="number" class="form-control" id="exchangeQuantity" name="quantity" min="1" max="{{ item.quantity }}" value="1">
+                        <div class="form-text">最多可交换 {{ item.quantity }} 件。</div>
+                    </div>
+                    <div class="mb-4">
+                        <h6 class="text-uppercase text-muted small mb-2">从已有商品中选择</h6>
+                        <div class="border border-secondary rounded-3 p-3 mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="fw-semibold small">在售 / 可交换商品</span>
+                                <span class="badge text-bg-dark">{{ listing_exchange_items|length }}</span>
+                            </div>
+                            {% if listing_exchange_items %}
+                            <div class="exchange-checklist">
+                                {% for my_item in listing_exchange_items %}
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" name="exchange_items" value="{{ my_item.pk }}" id="listingItem{{ my_item.pk }}">
+                                    <label class="form-check-label w-100" for="listingItem{{ my_item.pk }}">
+                                        <span class="fw-semibold">{{ my_item.name }}</span>
+                                        <span class="text-muted ms-1">¥{{ my_item.price }}</span>
+                                        <span class="badge bg-light text-dark ms-2">{{ my_item.get_transaction_type_display }}</span>
+                                    </label>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <p class="text-muted small mb-0">暂无在售或可交换的商品</p>
+                            {% endif %}
+                        </div>
+                        <div class="border border-secondary rounded-3 p-3">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="fw-semibold small">我买过的商品</span>
+                                <span class="badge text-bg-dark">{{ purchased_exchange_items|length }}</span>
+                            </div>
+                            {% if purchased_exchange_items %}
+                            <div class="exchange-checklist">
+                                {% for purchased in purchased_exchange_items %}
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" name="exchange_items" value="{{ purchased.pk }}" id="purchasedItem{{ purchased.pk }}">
+                                    <label class="form-check-label w-100" for="purchasedItem{{ purchased.pk }}">
+                                        <span class="fw-semibold">{{ purchased.name }}</span>
+                                        <span class="text-muted ms-1">¥{{ purchased.price }}</span>
+                                        <span class="badge bg-light text-dark ms-2">{{ purchased.get_status_display }}</span>
+                                    </label>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <p class="text-muted small mb-0">还没有可用于交换的已购商品</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <h6 class="text-uppercase text-muted small mb-2">上传新的交换商品</h6>
+                        <p class="text-muted small">填写多个上传表单即可一次上传多件物品，未填写的表单会被忽略。</p>
+                        {{ upload_formset.management_form }}
+                        <div id="uploadFormsetContainer">
+                            {% for form in upload_formset %}
+                            <div class="border border-secondary rounded-3 p-3 mb-3 upload-form-block">
+                                <div class="row g-3">
+                                    {% for field in form.visible_fields %}
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                        {{ field }}
+                                        {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                                        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                {% if form.non_field_errors %}
+                                    {% for error in form.non_field_errors %}
+                                        <div class="text-danger small mt-2">{{ error }}</div>
+                                    {% endfor %}
+                                {% endif %}
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="addUploadForm">新增一个上传商品</button>
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <small class="text-muted me-auto">至少选择或上传一件物品才能提交交换请求。</small>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-success">确认交换</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    const container = document.getElementById('uploadFormsetContainer');
+    const addBtn = document.getElementById('addUploadForm');
+    const totalFormsInput = document.getElementById('id_upload-TOTAL_FORMS');
+    if (!container || !addBtn || !totalFormsInput) {
+        return;
+    }
+    const pattern = /upload-\d+-/g;
+    addBtn.addEventListener('click', function() {
+        const formBlocks = container.querySelectorAll('.upload-form-block');
+        if (!formBlocks.length) {
+            return;
+        }
+        const nextIndex = parseInt(totalFormsInput.value, 10);
+        const template = formBlocks[0].cloneNode(true);
+        template.querySelectorAll('input, textarea').forEach(function(input) {
+            if (input.type === 'file') {
+                input.value = '';
+            } else {
+                input.value = '';
+            }
+            const name = input.getAttribute('name');
+            if (name) {
+                input.setAttribute('name', name.replace(pattern, 'upload-' + nextIndex + '-'));
+            }
+            const id = input.getAttribute('id');
+            if (id) {
+                input.setAttribute('id', id.replace(pattern, 'upload-' + nextIndex + '-'));
+            }
+        });
+        template.querySelectorAll('label').forEach(function(label) {
+            const htmlFor = label.getAttribute('for');
+            if (htmlFor) {
+                label.setAttribute('for', htmlFor.replace(pattern, 'upload-' + nextIndex + '-'));
+            }
+        });
+        template.querySelectorAll('.text-danger').forEach(function(node) {
+            node.remove();
+        });
+        container.appendChild(template);
+        totalFormsInput.value = nextIndex + 1;
+    });
+})();
+</script>
+{% endblock %}

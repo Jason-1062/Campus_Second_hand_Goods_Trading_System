@@ -1,0 +1,417 @@
+{% extends 'base.html' %}
+{% block messages %}{% endblock %}
+
+{% block content %}
+<div class="chat-page row g-4">
+    <div class="col-lg-4">
+        <div class="glass-card-hover h-100 chat-sidebar">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="mb-0">对话列表</h5>
+                <span class="badge bg-info">{{ conversations|length }}</span>
+            </div>
+            {% if conversations %}
+            <div class="chat-convo-list">
+                {% for convo in conversations %}
+                    {% if convo.user_a == user %}
+                        {% with other_user=convo.user_b last_msg=convo.messages.last %}
+                        <a id="convo-item-{{ convo.pk }}" class="chat-convo-item d-flex align-items-center gap-3 {% if active_conversation and convo.pk == active_conversation.pk %}active{% endif %}" href="{% url 'chat_thread' convo.pk %}">
+                            <div class="avatar-sm flex-shrink-0">{{ other_user.username|first|upper }}</div>
+                            <div class="flex-grow-1 text-truncate">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-semibold text-truncate">{{ other_user.username }}</span>
+                                    <small class="text-muted">{% if last_msg %}{{ last_msg.created_at|date:"m-d H:i" }}{% else %}{{ convo.created_at|date:"m-d H:i" }}{% endif %}</small>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <small class="text-muted text-truncate">
+                                        {% if last_msg %}
+                                            {% if last_msg.message_type == 'item' and last_msg.item %}[商品卡片] {{ last_msg.item.name|truncatechars:28 }}{% else %}{{ last_msg.content|truncatechars:28 }}{% endif %}
+                                        {% else %}对话已创建{% endif %}
+                                    </small>
+                                    <span class="badge bg-danger rounded-pill ms-2 unread-badge {% if convo.unread_count == 0 %}d-none{% endif %}">
+                                        {{ convo.unread_count|default:0 }}
+                                    </span>
+                                </div>
+                            </div>
+                        </a>
+                        {% endwith %}
+                    {% else %}
+                        {% with other_user=convo.user_a last_msg=convo.messages.last %}
+                        <a id="convo-item-{{ convo.pk }}" class="chat-convo-item d-flex align-items-center gap-3 {% if active_conversation and convo.pk == active_conversation.pk %}active{% endif %}" href="{% url 'chat_thread' convo.pk %}">
+                            <div class="avatar-sm flex-shrink-0">{{ other_user.username|first|upper }}</div>
+                            <div class="flex-grow-1 text-truncate">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-semibold text-truncate">{{ other_user.username }}</span>
+                                    <small class="text-muted">{% if last_msg %}{{ last_msg.created_at|date:"m-d H:i" }}{% else %}{{ convo.created_at|date:"m-d H:i" }}{% endif %}</small>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <small class="text-muted text-truncate">
+                                        {% if last_msg %}
+                                            {% if last_msg.message_type == 'item' and last_msg.item %}[商品卡片] {{ last_msg.item.name|truncatechars:28 }}{% else %}{{ last_msg.content|truncatechars:28 }}{% endif %}
+                                        {% else %}对话已创建{% endif %}
+                                    </small>
+                                    <span class="badge bg-danger rounded-pill ms-2 unread-badge {% if convo.unread_count == 0 %}d-none{% endif %}">
+                                        {{ convo.unread_count|default:0 }}
+                                    </span>
+                                </div>
+                            </div>
+                        </a>
+                        {% endwith %}
+                    {% endif %}
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-muted mb-0">暂无对话，前往商品详情页联系卖家。</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="glass-card-hover h-100 chat-window">
+            {% if active_conversation %}
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h5 class="mb-0">与 {% if active_conversation.user_a == user %}{{ active_conversation.user_b.username }}{% else %}{{ active_conversation.user_a.username }}{% endif %} 对话</h5>
+                </div>
+            </div>
+
+            <div class="chat-messages" 
+            id="chatMessages"
+            data-conversation-id="{{ active_conversation.pk }}"
+            data-current-user-id="{{ user.id }}"
+            data-last-id="{{ chat_messages.last.pk|default:0 }}"> {% for msg in chat_messages %}
+            <div class="chat-bubble {% if msg.sender == user %}me{% else %}other{% endif %}" data-msg-id="{{ msg.pk }}">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        {% if msg.sender != user %}<div class="avatar-xs">{{ msg.sender.username|first|upper }}</div>{% endif %}
+                        <div class="flex-grow-1">
+                            {% if msg.message_type == 'item' and msg.item %}
+                                <a class="item-card-link" href="{% url 'item_detail' msg.item.pk %}">
+                                    <div class="item-card d-flex align-items-start gap-3 p-3 border rounded bg-light-subtle">
+                                        {% if msg.item.image %}
+                                            <img class="item-card-img" src="{{ msg.item.image.url }}" alt="{{ msg.item.name }}">
+                                        {% else %}
+                                            <div class="item-card-img--placeholder">暂无图</div>
+                                        {% endif %}
+                                        <div class="flex-grow-1">
+                                            <div class="fw-semibold text-truncate">{{ msg.item.name }}</div>
+                                            <div class="d-flex align-items-center gap-2 mt-1">
+                                                <span class="badge bg-primary">￥{{ msg.item.price }}</span>
+                                                <span class="badge bg-secondary">{{ msg.item.get_transaction_type_display }}</span>
+                                                <span class="text-muted tiny">库存 {{ msg.item.quantity }}</span>
+                                            </div>
+                                            <div class="text-muted tiny mt-1">点击查看商品详情</div>
+                                        </div>
+                                    </div>
+                                </a>
+                            {% else %}
+                                <div>{{ msg.content|linebreaksbr }}</div>
+                            {% endif %}
+                            <span class="bubble-time">{{ msg.created_at|date:"m-d H:i" }}</span>
+                        </div>
+                        {% if msg.sender == user %}<div class="avatar-xs">{{ msg.sender.username|first|upper }}</div>{% endif %}
+                    </div>
+                </div>
+                {% empty %}
+                <p class="text-muted">暂无消息，开始第一条对话吧。</p>
+                {% endfor %}
+            </div>
+
+            <form action="{% url 'chat_thread' active_conversation.pk %}" method="post" class="chat-input mt-3" id="chatSendForm">
+                {% csrf_token %}
+                <div class="input-group">
+                    <textarea name="content" class="form-control" rows="2" placeholder="输入消息... (回车发送，Shift+Enter换行)" id="chatInputBox"></textarea>
+                    <input type="hidden" name="item_card_id" id="itemCardIdInput" value="">
+                    <button class="btn btn-outline-secondary" type="button" id="openItemCardModal" aria-label="选择商品卡片">＋</button>
+                    <button class="btn btn-primary" type="submit">发送</button>
+                </div>
+                <div class="d-flex align-items-center gap-2 mt-2">
+                    <span id="selectedItemCardLabel" class="tiny text-muted d-none"></span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="clearItemCardSelection">取消商品卡片</button>
+                </div>
+                <div class="tiny text-muted mt-2">提示：点击“＋”选择对方的在售商品卡片，在弹窗里点击“确认发送”。可同时输入文字一起发送。</div>
+            </form>
+            {% else %}
+            <div class="text-center py-5 text-muted">选择左侧对话或从商品详情页发起新对话。</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if active_conversation %}
+<!-- 商品卡片选择弹窗 - 移至最外层避免 z-index 堆叠上下文问题 -->
+<div class="modal fade" id="itemCardModal" tabindex="-1" aria-labelledby="itemCardModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content glass-card-hover">
+            <div class="modal-header">
+                <h5 class="modal-title" id="itemCardModalLabel">选择要发送的商品卡片</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                {% if other_items %}
+                    <div class="d-flex flex-column gap-2">
+                        {% for it in other_items %}
+                            <div class="item-select-card border rounded p-2" role="button" tabindex="0" data-item-id="{{ it.pk }}" data-item-name="{{ it.name|escapejs }}">
+                                <div class="item-card d-flex align-items-start gap-3 p-3 border rounded bg-light-subtle">
+                                    {% if it.image %}
+                                        <img class="item-card-img" src="{{ it.image.url }}" alt="{{ it.name }}">
+                                    {% else %}
+                                        <div class="item-card-img--placeholder">暂无图</div>
+                                    {% endif %}
+                                    <div class="flex-grow-1">
+                                        <div class="fw-semibold text-truncate">{{ it.name }}</div>
+                                        <div class="d-flex align-items-center gap-2 mt-1">
+                                            <span class="badge bg-primary">￥{{ it.price }}</span>
+                                            <span class="badge bg-secondary">{{ it.get_transaction_type_display }}</span>
+                                            <span class="text-muted tiny">库存 {{ it.quantity }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="text-muted">对方暂无可发送的在售商品。</div>
+                {% endif %}
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="confirmSendItemCard" {% if not other_items %}disabled{% endif %}>确认发送</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+(function() {
+    const box = document.getElementById('chatMessages');
+    const convoId = box ? box.dataset.conversationId : null;
+    
+    // 关键修复1：优先从 data-last-id 获取初始 ID，避免依赖 DOM 查找导致的 0 值
+    let lastId = box ? parseInt(box.dataset.lastId || 0) : 0;
+
+    const escapeHtml = (str) => {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+    };
+
+    const renderMessage = (msg) => {
+        const isMe = msg.is_me;
+        const bubble = document.createElement('div');
+        bubble.className = `chat-bubble ${isMe ? 'me' : 'other'}`;
+        bubble.dataset.msgId = msg.id;
+
+        const senderAvatar = !isMe ? `<div class="avatar-xs">${escapeHtml(msg.sender__username[0].toUpperCase())}</div>` : '';
+        const meAvatar = isMe ? `<div class="avatar-xs">${escapeHtml(msg.sender__username[0].toUpperCase())}</div>` : '';
+
+        let contentHtml = '';
+        if (msg.message_type === 'item' && msg.item_id && msg.item_name) {
+            const price = (typeof msg.item_price !== 'undefined' && msg.item_price !== null) ? `￥${escapeHtml(String(msg.item_price))}` : '';
+            const img = msg.item_image_url ? `<img class="item-card-img" src="${escapeHtml(msg.item_image_url)}" alt="${escapeHtml(msg.item_name)}">` : `<div class="item-card-img--placeholder">暂无图</div>`;
+            contentHtml = `
+                <a class="item-card-link" href="/item/${msg.item_id}/">
+                    <div class="item-card d-flex align-items-start gap-3 p-3 border rounded bg-light-subtle">
+                        ${img}
+                        <div class="flex-grow-1">
+                            <div class="fw-semibold text-truncate">${escapeHtml(msg.item_name)}</div>
+                            <div class="d-flex align-items-center gap-2 mt-1">
+                                ${price ? `<span class="badge bg-primary">${price}</span>` : ``}
+                                <span class="text-muted tiny">点击查看商品详情</span>
+                            </div>
+                        </div>
+                    </div>
+                </a>`;
+        } else {
+            contentHtml = `<div>${escapeHtml(msg.content || '').replace(/\n/g,'<br>')}</div>`;
+        }
+
+        bubble.innerHTML = `
+            <div class="d-flex align-items-center gap-2 mb-2">
+                ${senderAvatar}
+                <div class="flex-grow-1">
+                    ${contentHtml}
+                    <span class="bubble-time">${msg.created_at_fmt}</span>
+                </div>
+                ${meAvatar}
+            </div>`;
+        return bubble;
+    };
+
+    const scrollToBottom = () => {
+        if (box) {
+            box.scrollTop = box.scrollHeight;
+        }
+    };
+
+    const poll = () => {
+        if (!box || !convoId) return;
+        
+        // 使用变量 lastId 进行请求，而不是每次从 DOM 读取
+        fetch(`{% url 'chat_poll' 0 %}`.replace('0', convoId) + `?last_id=${lastId}`)
+            .then(r => r.ok ? r.json() : null)
+            .then(data => {
+                if (!data) return;
+
+                // 1. 处理新消息
+                if (data.messages && data.messages.length) {
+                    data.messages.forEach(m => {
+                        box.appendChild(renderMessage(m));
+                        // 更新 lastId 变量，确保下次轮询只获取更新的消息
+                        lastId = Math.max(lastId, m.id);
+                    });
+                    
+                    scrollToBottom();
+                }
+
+                // 2. 关键修复2：处理侧边栏红点实时更新
+                if (data.sidebar) {
+                    data.sidebar.forEach(item => {
+                        // 找到对应的侧边栏项
+                        const sidebarItem = document.getElementById(`convo-item-${item.id}`);
+                        if (sidebarItem) {
+                            // 1. 红点未读数
+                            const badge = sidebarItem.querySelector('.unread-badge');
+                            if (badge) {
+                                badge.textContent = item.unread_count;
+                                if (item.unread_count > 0) {
+                                    badge.classList.remove('d-none');
+                                } else {
+                                    badge.classList.add('d-none');
+                                }
+                            }
+                            // 2. 最新消息内容和时间
+                            // 内容
+                            const msgContent = sidebarItem.querySelector('small.text-muted.text-truncate');
+                            if (msgContent && typeof item.last_msg_content !== 'undefined') {
+                                msgContent.textContent = item.last_msg_content;
+                            }
+                            // 时间
+                            const timeElem = sidebarItem.querySelector('small.text-muted:not(.text-truncate)');
+                            if (timeElem && typeof item.last_msg_time !== 'undefined') {
+                                timeElem.textContent = item.last_msg_time;
+                            }
+                        }
+                    });
+                }
+            })
+            .catch(() => {});
+    };
+
+    // 页面加载完成后滚到底部
+    scrollToBottom();
+    // 启动轮询（立即触发一次，随后每3秒轮询）
+    poll();
+    setInterval(poll, 1000);
+})();
+// 回车发送消息（Shift+Enter 换行，Enter 发送）
+document.addEventListener('DOMContentLoaded', function() {
+    var input = document.getElementById('chatInputBox');
+    var form = document.getElementById('chatSendForm');
+    if (input && form) {
+        input.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                form.requestSubmit ? form.requestSubmit() : form.submit();
+            }
+        });
+    }
+
+    // 商品卡片弹窗选择与发送
+    var openBtn = document.getElementById('openItemCardModal');
+    var modalEl = document.getElementById('itemCardModal');
+    var confirmBtn = document.getElementById('confirmSendItemCard');
+    var hiddenInput = document.getElementById('itemCardIdInput');
+    var label = document.getElementById('selectedItemCardLabel');
+    var clearBtn = document.getElementById('clearItemCardSelection');
+
+    // 必要元素缺失则不启用该功能（避免脚本报错导致“卡死”观感）
+    if (!openBtn || !modalEl || !confirmBtn || !hiddenInput || !form || !label) return;
+
+    // Bootstrap 未加载时给出提示而不是报错
+    if (typeof window.bootstrap === 'undefined' || !window.bootstrap.Modal) {
+        openBtn.addEventListener('click', function() {
+            alert('弹窗组件未加载，请刷新页面或检查网络/Bootstrap 资源。');
+        });
+        return;
+    }
+
+    var modal;
+    var pendingSelection = { id: '', name: '' };
+
+    var updateSelectedUI = function() {
+        if (hiddenInput.value) {
+            label.textContent = '已选商品卡片：' + (label.dataset.itemName || '');
+            label.classList.remove('d-none');
+            clearBtn && clearBtn.classList.remove('d-none');
+        } else {
+            label.textContent = '';
+            label.classList.add('d-none');
+            clearBtn && clearBtn.classList.add('d-none');
+        }
+    };
+
+    // 初始化：确保 UI 正确
+    updateSelectedUI();
+
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function() {
+            hiddenInput.value = '';
+            label.dataset.itemName = '';
+            // 取消 modal 内的选中态
+            modalEl.querySelectorAll('.item-select-card.selected').forEach(function(el) {
+                el.classList.remove('selected');
+            });
+            updateSelectedUI();
+        });
+    }
+
+    openBtn.addEventListener('click', function() {
+        pendingSelection = { id: hiddenInput.value || '', name: label.dataset.itemName || '' };
+
+        // 进入弹窗时同步高亮当前选择
+        modalEl.querySelectorAll('.item-select-card').forEach(function(card) {
+            var isSelected = (pendingSelection.id && card.dataset.itemId === pendingSelection.id);
+            card.classList.toggle('selected', !!isSelected);
+        });
+
+        try {
+            modal = modal || window.bootstrap.Modal.getOrCreateInstance(modalEl);
+            modal.show();
+        } catch (e) {
+            console.error(e);
+        }
+    });
+
+    modalEl.querySelectorAll('.item-select-card').forEach(function(card) {
+        var pick = function() {
+            modalEl.querySelectorAll('.item-select-card.selected').forEach(function(el) {
+                el.classList.remove('selected');
+            });
+            card.classList.add('selected');
+            pendingSelection = { id: card.dataset.itemId || '', name: card.dataset.itemName || '' };
+        };
+
+        card.addEventListener('click', pick);
+        card.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                pick();
+            }
+        });
+    });
+
+    confirmBtn.addEventListener('click', function() {
+        if (!pendingSelection.id) return;
+        hiddenInput.value = pendingSelection.id;
+        label.dataset.itemName = pendingSelection.name;
+        updateSelectedUI();
+        if (modal) {
+            modal.hide();
+        }
+
+        // 直接提交表单完成发送（满足“选择确认发送”）
+        form.requestSubmit ? form.requestSubmit() : form.submit();
+    });
+});
+</script>
+{% endblock %}

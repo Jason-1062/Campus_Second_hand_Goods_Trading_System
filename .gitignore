@@ -1,0 +1,11 @@
+__pycache__/
+.idea/
+.vscode/
+.venv/
+media/
+scripts/
+migrations/
+fix_user_uniques.py
+os26.html
+pachong.py
+uv.lock
