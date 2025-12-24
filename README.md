@@ -19,16 +19,18 @@
 确保已安装 Python 3.8+。
 
 ```bash
-# 1) 安装 uv（二选一）
-# 推荐：使用 pipx 全局安装（不污染系统环境）
-pip install uv
-
-# 或者：用 pip 安装到当前 Python 环境
+# 1) 安装 uv
 python -m pip install uv
 
-# 2) 安装项目依赖（uv 会根据 pyproject.toml/uv.lock 创建并同步虚拟环境）
+# 2) 安装项目依赖（uv 会根据 pyproject.toml/uv.lock 创建并同步虚拟环境到 .venv/）
 uv sync
 ```
+
+重要：后续所有 `manage.py` 命令请使用 **同一个环境** 运行。
+- 推荐：统一用 `uv run python manage.py ...`
+- 若你不想用/无法使用 `uv`，请改用项目虚拟环境里的 Python：`\.venv\Scripts\python.exe manage.py ...`
+
+不要混用系统 Python（例如 Anaconda/全局 Python）去 `runserver`，否则会出现“迁移执行了但表不存在/依赖缺失”等问题。
 
 依赖现在由 `pyproject.toml` + `uv.lock` 管理；`requirements.txt` 仅作为历史参考。
 
@@ -42,24 +44,28 @@ uv sync
 
 ### 3. 初始化数据库
 ```bash
-# 创建迁移文件
-python manage.py makemigrations
+# 创建迁移文件（仓库若未提交 migrations，这一步会生成 trading/migrations/）
+uv run python manage.py makemigrations trading
 
-# 执行迁移（注意：对于新安装，请使用以下特定顺序）
-python manage.py migrate trading
-python manage.py migrate --fake-initial
+# 执行迁移（推荐直接 migrate，让 Django 按依赖顺序自动执行）
+uv run python manage.py migrate
 ```
 
-注意：由于自定义用户模型的存在，数据库迁移需要特殊处理。请严格按照上述顺序执行迁移命令。
 
 ### 4. 创建管理员账号
 ```bash
-python manage.py createsuperuser
+uv run python manage.py createsuperuser
 ```
 
 ### 5. 启动服务器
 ```bash
-python manage.py runserver
+uv run python manage.py runserver
+```
+
+或不激活环境，直接使用：
+
+```bash
+\.venv\Scripts\python.exe manage.py runserver
 ```
 
 如果需要新增依赖：
