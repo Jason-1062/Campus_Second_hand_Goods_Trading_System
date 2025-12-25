@@ -1,5 +1,17 @@
 下面是本项目的“模型结构”（Django Models），来源于当前 models.py（并且在 settings.py 配置了 AUTH_USER_MODEL = 'trading.User'）。
 
+**需要建模的实体清单（简要）**
+
+| 实体 | 简要描述 | 核心关系/用途 |
+| --- | --- | --- |
+| User（用户） | 系统登录用户，承载身份（买家/卖家/都可）与基础资料（学校/学号/手机号）。 | 发布商品（1—N Item）、购物车（1—N CartItem）、作为买家/卖家参与交易（1—N Transaction）、参与会话与发消息（Conversation/Message）。 |
+| Item（商品） | 二手商品发布记录，包含库存 quantity、交易占用 locked_quantity，以及状态/交易方式/来源等。 | 归属卖家（N—1 User），被下单形成交易（1—N Transaction），在交换交易中作为交换物品明细（1—N TransactionExchangeItem），在聊天中可作为商品卡片被引用（1—N Message）。 |
+| CartItem（购物车项） | 用户购物车中的单条商品记录，记录期望购买数量。 | 关联用户与商品（N—1 User、N—1 Item），并对 (user, item) 做唯一约束，避免重复行。 |
+| Transaction（交易/订单） | 一笔交易记录，描述买家与卖家就某个商品发生的购买/交换，以及状态流转。 | 关联 buyer/seller（N—1 User）与 item（N—1 Item）；若为交换交易，可通过 TransactionExchangeItem 记录“买家提供的交换物品明细”。 |
+| TransactionExchangeItem（交换明细） | 交换交易的明细行，记录“某笔交易使用了哪件交换物品以及数量”。 | 关联 transaction（N—1 Transaction）与 item（N—1 Item）；其数量会体现在 Item.locked_quantity 的占用/释放逻辑中。 |
+| Conversation（对话） | 两个用户之间的会话（按用户对唯一）。 | Conversation 1—N Message；并对 (user_a, user_b) 做唯一约束，保证同一对用户只有一个会话。 |
+| Message（消息） | 会话中的消息，支持文本与“商品卡片”两种类型，并带已读状态。 | 关联 conversation（N—1 Conversation）与 sender（N—1 User），可选关联 item（N—1 Item，用于商品卡片消息）。 |
+
 **模型一览（关系速览）**
 
 - User 1—N Item（Item.seller）
