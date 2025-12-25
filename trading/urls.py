@@ -13,6 +13,7 @@ urlpatterns = [
     path('item/<int:pk>/edit/', views.EditItemView.as_view(), name='edit_item'),
     path('item/<int:pk>/delist/', views.delist_item, name='delist_item'),
     path('item/<int:pk>/toggle-status/', views.toggle_item_status, name='toggle_item_status'),
+    path('item/<int:pk>/delete/', views.delete_item, name='delete_item'),
     
     path('cart/', views.view_cart, name='cart'),
     path('cart/add/<int:pk>/', views.add_to_cart, name='add_to_cart'),

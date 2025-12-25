@@ -66,7 +66,7 @@
         </div>
     </div>
 
-    <div class="col-12">
+    <div class="col-12" id="listings-section">
         <div class="glass-card mb-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
                 <div>
@@ -90,20 +90,33 @@
                             <div class="placeholder">暂无图片</div>
                             {% endif %}
                             <span class="chip chip-{{ item.transaction_type }}">{{ item.get_transaction_type_display }}</span>
+                            {% if item.is_trading %}
+                            <span class="status-chip" style="background: #ffc107; color: #000;">交易中</span>
+                            {% else %}
                             <span class="status-chip status-{{ item.status }}">{{ item.get_status_display }}</span>
+                            {% endif %}
                         </div>
                         <div class="listing-body">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <h5 class="mb-0 text-truncate">{{ item.name }}</h5>
-                                <span class="inventory-badge">库存 {{ item.quantity }}</span>
+                                <span class="inventory-badge">库存 {{ item.available_quantity }}</span>
                             </div>
                             <p class="text-muted small mb-3">发布时间 {{ item.created_at|date:"Y-m-d H:i" }}</p>
                             <div class="d-flex justify-content-between align-items-center">
                                 <span class="price">¥{{ item.price }}</span>
                                 <div class="btn-group btn-group-sm">
                                     <a href="{% url 'item_detail' item.pk %}" class="btn btn-outline-info">详情</a>
+                                    {% if item.is_trading %}
+                                    <button class="btn btn-outline-secondary" disabled title="交易锁定中">编辑</button>
+                                    <button class="btn btn-outline-secondary" disabled title="交易锁定中">上架</button>
+                                    {% else %}
                                     <a href="{% url 'edit_item' item.pk %}" class="btn btn-outline-warning">编辑</a>
                                     <a href="{% url 'toggle_item_status' item.pk %}" class="btn btn-outline-light">{% if item.status == 'on_shelf' %}下架{% else %}上架{% endif %}</a>
+                                    {% endif %}
+                                    <form action="{% url 'delete_item' item.pk %}" method="post" class="d-inline" onsubmit="return confirm('确定要删除这个商品吗？此操作不可恢复。');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-outline-danger" style="border-top-left-radius: 0; border-bottom-left-radius: 0;">删除</button>
+                                    </form>
                                 </div>
                             </div>
                         </div>
@@ -115,10 +128,32 @@
                 </div>
                 {% endfor %}
             </div>
+
+            {% if my_listings.paginator.num_pages > 1 %}
+            <nav class="mt-3" aria-label="我的商品分页">
+                <ul class="pagination pagination-sm mb-0 justify-content-center">
+                    <li class="page-item {% if not my_listings.has_previous %}disabled{% endif %}">
+                        {% if my_listings.has_previous %}
+                        <a class="page-link" href="{{ page_links.listings_prev }}#listings-section">上一页</a>
+                        {% else %}
+                        <span class="page-link">上一页</span>
+                        {% endif %}
+                    </li>
+                    <li class="page-item disabled"><span class="page-link">第 {{ my_listings.number }} / {{ my_listings.paginator.num_pages }} 页</span></li>
+                    <li class="page-item {% if not my_listings.has_next %}disabled{% endif %}">
+                        {% if my_listings.has_next %}
+                        <a class="page-link" href="{{ page_links.listings_next }}#listings-section">下一页</a>
+                        {% else %}
+                        <span class="page-link">下一页</span>
+                        {% endif %}
+                    </li>
+                </ul>
+            </nav>
+            {% endif %}
         </div>
     </div>
 
-    <div class="col-12">
+    <div class="col-12" id="assets-section">
         <div class="glass-card mb-4">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
@@ -135,11 +170,15 @@
                             <h5 class="mb-0 text-truncate">{{ item.name }}</h5>
                             <span class="badge bg-success-subtle">交易所得</span>
                         </div>
-                        <p class="text-muted small mb-2">最新状态：{{ item.get_status_display }} · 数量 {{ item.quantity }}</p>
+                        <p class="text-muted small mb-2">最新状态：{{ item.get_status_display }} · 数量 {{ item.available_quantity }}</p>
                         <p class="mb-0 fw-semibold">当前估值 ¥{{ item.price }}</p>
                         <div class="mt-3 d-flex gap-2">
                             <a href="{% url 'item_detail' item.pk %}" class="btn btn-sm btn-outline-info">查看</a>
                             <a href="{% url 'edit_item' item.pk %}" class="btn btn-sm btn-outline-warning">编辑</a>
+                            <form action="{% url 'delete_item' item.pk %}" method="post" class="d-inline" onsubmit="return confirm('确定要删除这个资产吗？此操作不可恢复。');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+                            </form>
                         </div>
                     </div>
                 </div>
@@ -149,16 +188,111 @@
                 </div>
                 {% endfor %}
             </div>
+
+            {% if my_assets.paginator.num_pages > 1 %}
+            <nav class="mt-3" aria-label="我的资产分页">
+                <ul class="pagination pagination-sm mb-0 justify-content-center">
+                    <li class="page-item {% if not my_assets.has_previous %}disabled{% endif %}">
+                        {% if my_assets.has_previous %}
+                        <a class="page-link" href="{{ page_links.assets_prev }}#assets-section">上一页</a>
+                        {% else %}
+                        <span class="page-link">上一页</span>
+                        {% endif %}
+                    </li>
+                    <li class="page-item disabled"><span class="page-link">第 {{ my_assets.number }} / {{ my_assets.paginator.num_pages }} 页</span></li>
+                    <li class="page-item {% if not my_assets.has_next %}disabled{% endif %}">
+                        {% if my_assets.has_next %}
+                        <a class="page-link" href="{{ page_links.assets_next }}#assets-section">下一页</a>
+                        {% else %}
+                        <span class="page-link">下一页</span>
+                        {% endif %}
+                    </li>
+                </ul>
+            </nav>
+            {% endif %}
         </div>
     </div>
 
     <div class="col-12">
         <div class="row g-4">
-            <div class="col-lg-6">
+            <div class="col-lg-4" id="active-orders-section">
+                <div class="glass-card">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h4 class="mb-0">交易中的订单</h4>
+                        <span class="badge bg-primary">{{ active_orders.paginator.count }} 条</span>
+                    </div>
+                    <div class="order-list">
+                        {% for order in active_orders %}
+                        <div class="order-row">
+                            <div>
+                                <p class="mb-1 fw-semibold">{{ order.item.name }} × {{ order.quantity }}</p>
+                                <p class="mb-1 text-muted small">
+                                    {% if order.seller_id == user.id %}
+                                        买家 {{ order.buyer.username }}
+                                    {% else %}
+                                        卖家 {{ order.seller.username }}
+                                    {% endif %}
+                                    · {{ order.created_at|date:"m-d H:i" }}
+                                </p>
+                                <div class="d-flex flex-wrap gap-2 align-items-center">
+                                    <span class="chip chip-{{ order.transaction_type }}">{{ order.get_transaction_type_display }}</span>
+                                    <span class="status-chip status-{{ order.status }}">{{ order.get_status_display }}</span>
+                                </div>
+                                {% if order.transaction_type == 'exchange' and order.exchange_items_details.exists %}
+                                <p class="text-muted small mb-0">
+                                    {% if order.seller_id == user.id %}对方提供：{% else %}我提供：{% endif %}
+                                    {% for detail in order.exchange_items_details.all %}
+                                        {{ detail.item.name }} (x{{ detail.quantity }}){% if not forloop.last %}、{% endif %}
+                                    {% endfor %}
+                                </p>
+                                {% endif %}
+                            </div>
+
+                            <div class="d-flex flex-column gap-2">
+                                {% if order.seller_id == user.id and order.status == 'pending' %}
+                                    <a href="{% url 'confirm_transaction' order.pk %}" class="btn btn-sm btn-success">同意</a>
+                                    <a href="{% url 'cancel_transaction' order.pk %}" class="btn btn-sm btn-danger">拒绝</a>
+                                {% elif order.buyer_id == user.id and order.status == 'confirmed' %}
+                                    <a href="{% url 'complete_transaction' order.pk %}" class="btn btn-sm btn-primary">确认完成</a>
+                                {% elif order.buyer_id == user.id and order.status == 'pending' %}
+                                    <a href="{% url 'cancel_transaction' order.pk %}" class="btn btn-sm btn-secondary">取消订单</a>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% empty %}
+                        <p class="text-muted">暂无交易中的订单。</p>
+                        {% endfor %}
+                    </div>
+
+                    {% if active_orders.paginator.num_pages > 1 %}
+                    <nav class="mt-3" aria-label="交易中的订单分页">
+                        <ul class="pagination pagination-sm mb-0 justify-content-center">
+                            <li class="page-item {% if not active_orders.has_previous %}disabled{% endif %}">
+                                {% if active_orders.has_previous %}
+                                <a class="page-link" href="{{ page_links.active_prev }}#active-orders-section">上一页</a>
+                                {% else %}
+                                <span class="page-link">上一页</span>
+                                {% endif %}
+                            </li>
+                            <li class="page-item disabled"><span class="page-link">第 {{ active_orders.number }} / {{ active_orders.paginator.num_pages }} 页</span></li>
+                            <li class="page-item {% if not active_orders.has_next %}disabled{% endif %}">
+                                {% if active_orders.has_next %}
+                                <a class="page-link" href="{{ page_links.active_next }}#active-orders-section">下一页</a>
+                                {% else %}
+                                <span class="page-link">下一页</span>
+                                {% endif %}
+                            </li>
+                        </ul>
+                    </nav>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="col-lg-4" id="incoming-orders-section">
                 <div class="glass-card">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h4 class="mb-0">收到的订单</h4>
-                        <span class="badge bg-warning text-dark">{{ incoming_orders|length }} 条</span>
+                        <span class="badge bg-warning text-dark">{{ incoming_orders.paginator.count }} 条</span>
                     </div>
                     <div class="order-list">
                         {% for order in incoming_orders %}
@@ -170,10 +304,10 @@
                                     <span class="chip chip-{{ order.transaction_type }}">{{ order.get_transaction_type_display }}</span>
                                     <span class="status-chip status-{{ order.status }}">{{ order.get_status_display }}</span>
                                 </div>
-                                {% if order.transaction_type == 'exchange' and order.exchange_items.all %}
+                                {% if order.transaction_type == 'exchange' and order.exchange_items_details.exists %}
                                 <p class="text-muted small mb-0">对方提供：
-                                    {% for exchange_item in order.exchange_items.all %}
-                                        {{ exchange_item.name }}{% if not forloop.last %}、{% endif %}
+                                    {% for detail in order.exchange_items_details.all %}
+                                        {{ detail.item.name }} (x{{ detail.quantity }}){% if not forloop.last %}、{% endif %}
                                     {% endfor %}
                                 </p>
                                 {% endif %}
@@ -189,13 +323,35 @@
                         <p class="text-muted">目前没有新的订单。</p>
                         {% endfor %}
                     </div>
+
+                    {% if incoming_orders.paginator.num_pages > 1 %}
+                    <nav class="mt-3" aria-label="收到的订单分页">
+                        <ul class="pagination pagination-sm mb-0 justify-content-center">
+                            <li class="page-item {% if not incoming_orders.has_previous %}disabled{% endif %}">
+                                {% if incoming_orders.has_previous %}
+                                <a class="page-link" href="{{ page_links.incoming_prev }}#incoming-orders-section">上一页</a>
+                                {% else %}
+                                <span class="page-link">上一页</span>
+                                {% endif %}
+                            </li>
+                            <li class="page-item disabled"><span class="page-link">第 {{ incoming_orders.number }} / {{ incoming_orders.paginator.num_pages }} 页</span></li>
+                            <li class="page-item {% if not incoming_orders.has_next %}disabled{% endif %}">
+                                {% if incoming_orders.has_next %}
+                                <a class="page-link" href="{{ page_links.incoming_next }}#incoming-orders-section">下一页</a>
+                                {% else %}
+                                <span class="page-link">下一页</span>
+                                {% endif %}
+                            </li>
+                        </ul>
+                    </nav>
+                    {% endif %}
                 </div>
             </div>
-            <div class="col-lg-6">
+            <div class="col-lg-4" id="my-orders-section">
                 <div class="glass-card">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h4 class="mb-0">我的购买 / 交换</h4>
-                        <span class="badge bg-info text-dark">{{ my_orders|length }} 条</span>
+                        <span class="badge bg-info text-dark">{{ my_orders.paginator.count }} 条</span>
                     </div>
                     <div class="order-list">
                         {% for order in my_orders %}
@@ -207,10 +363,10 @@
                                     <span class="chip chip-{{ order.transaction_type }}">{{ order.get_transaction_type_display }}</span>
                                     <span class="status-chip status-{{ order.status }}">{{ order.get_status_display }}</span>
                                 </div>
-                                {% if order.transaction_type == 'exchange' and order.exchange_items.all %}
+                                {% if order.transaction_type == 'exchange' and order.exchange_items_details.exists %}
                                 <p class="text-muted small mb-0">我提供：
-                                    {% for exchange_item in order.exchange_items.all %}
-                                        {{ exchange_item.name }}{% if not forloop.last %}、{% endif %}
+                                    {% for detail in order.exchange_items_details.all %}
+                                        {{ detail.item.name }} (x{{ detail.quantity }}){% if not forloop.last %}、{% endif %}
                                     {% endfor %}
                                 </p>
                                 {% endif %}
@@ -228,6 +384,28 @@
                         <p class="text-muted">暂无购买或交换记录。</p>
                         {% endfor %}
                     </div>
+
+                    {% if my_orders.paginator.num_pages > 1 %}
+                    <nav class="mt-3" aria-label="我的购买交换分页">
+                        <ul class="pagination pagination-sm mb-0 justify-content-center">
+                            <li class="page-item {% if not my_orders.has_previous %}disabled{% endif %}">
+                                {% if my_orders.has_previous %}
+                                <a class="page-link" href="{{ page_links.myorders_prev }}#my-orders-section">上一页</a>
+                                {% else %}
+                                <span class="page-link">上一页</span>
+                                {% endif %}
+                            </li>
+                            <li class="page-item disabled"><span class="page-link">第 {{ my_orders.number }} / {{ my_orders.paginator.num_pages }} 页</span></li>
+                            <li class="page-item {% if not my_orders.has_next %}disabled{% endif %}">
+                                {% if my_orders.has_next %}
+                                <a class="page-link" href="{{ page_links.myorders_next }}#my-orders-section">下一页</a>
+                                {% else %}
+                                <span class="page-link">下一页</span>
+                                {% endif %}
+                            </li>
+                        </ul>
+                    </nav>
+                    {% endif %}
                 </div>
             </div>
         </div>

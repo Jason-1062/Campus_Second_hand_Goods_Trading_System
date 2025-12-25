@@ -4,16 +4,17 @@ from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction as db_transaction
-from django.db.models import Q, Count, Sum, Max, F, DecimalField, ExpressionWrapper, OuterRef, Subquery
+from django.db.models import Q, Count, Sum, Max, F, DecimalField, ExpressionWrapper, OuterRef, Subquery, Exists
 from django.forms import modelformset_factory
 from django.http import JsonResponse, HttpResponseForbidden
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse_lazy
 from django.views.generic import ListView, DetailView, CreateView, UpdateView
+from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from functools import wraps
 
 from .forms import UserRegisterForm, ItemForm, ItemUpdateForm, ExchangeUploadItemForm
-from .models import Item, CartItem, Transaction, User, Conversation, Message
+from .models import Item, CartItem, Transaction, User, Conversation, Message, TransactionExchangeItem
 from .utils import (
     get_user_exchange_candidates,
     get_user_listing_exchange_items,
@@ -65,7 +66,7 @@ class IndexView(ListView):
     paginate_by = 12
 
     def get_queryset(self):
-        queryset = Item.objects.filter(status='on_shelf', quantity__gt=0)
+        queryset = Item.objects.filter(status='on_shelf', quantity__gt=F('locked_quantity'))
         query = self.request.GET.get('q')
         if query:
             queryset = queryset.filter(Q(name__icontains=query) | Q(description__icontains=query))
@@ -92,7 +93,7 @@ class IndexView(ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['hot_items'] = Item.objects.filter(status='on_shelf', quantity__gt=0).order_by('?')[:4]
+        context['hot_items'] = Item.objects.filter(status='on_shelf', quantity__gt=F('locked_quantity')).order_by('?')[:4]
         context['filters'] = {
             'q': self.request.GET.get('q', ''),
             'sort': self.request.GET.get('sort', ''),
@@ -142,18 +143,50 @@ class EditItemView(LoginRequiredMixin, UpdateView):
     template_name = 'edit_item.html'
     success_url = reverse_lazy('dashboard')
 
+    def dispatch(self, request, *args, **kwargs):
+        # 在进入视图前检查商品状态
+        pk = kwargs.get('pk')
+        if pk:
+            item = get_object_or_404(Item, pk=pk, seller=request.user)
+
+            # 容错：对账 locked_quantity，避免交易结束后仍残留锁定数量
+            item.reconcile_locked_quantity()
+            
+            active_transactions = Transaction.objects.filter(
+                item=item,
+                status__in=['pending', 'confirmed']
+            ).exists()
+            
+            active_exchange = TransactionExchangeItem.objects.filter(
+                item=item,
+                transaction__status__in=['pending', 'confirmed']
+            ).exists()
+            
+            if active_transactions or active_exchange or item.locked_quantity > 0:
+                messages.error(request, '该商品有正在进行的交易或已被锁定，无法编辑')
+                return redirect('dashboard')
+                
+        return super().dispatch(request, *args, **kwargs)
+
     def get_queryset(self):
         return super().get_queryset().filter(seller=self.request.user)
 
     def form_valid(self, form):
         response = super().form_valid(form)
         item = self.object
-        if item.quantity > 0 and item.status != 'on_shelf':
+        
+        # 如果商品被删除，保持删除状态
+        if item.status == 'deleted':
+            pass
+        # 如果库存大于0，且状态不是上架中，则自动上架（包括从 sold/exchanged/delisted 恢复）
+        elif item.quantity > 0 and item.status != 'on_shelf':
             item.status = 'on_shelf'
             item.save(update_fields=['status'])
+        # 如果库存为0，且状态是上架中，则自动下架
         elif item.quantity == 0 and item.status == 'on_shelf':
             item.status = 'delisted'
             item.save(update_fields=['status'])
+            
         messages.success(self.request, '商品信息已更新')
         return response
 
@@ -190,7 +223,6 @@ def admin_stats(request):
     # 最近交易记录（用于管理员强制取消）
     recent_transactions = (
         Transaction.objects.select_related('buyer', 'seller', 'item')
-        .prefetch_related('exchange_items')
         .order_by('-created_at')[:50]
     )
 
@@ -258,12 +290,12 @@ def admin_force_cancel_transaction(request, pk):
         except ValidationError:
             pass
 
-        # 回滚交换物品状态（不改变 seller）
-        if trans.exchange_items.exists():
-            for exchange_item in trans.exchange_items.select_for_update():
-                if exchange_item.status in ['exchanged', 'delisted'] and exchange_item.quantity > 0:
-                    exchange_item.status = 'on_shelf'
-                    exchange_item.save(update_fields=['status'])
+        # 回滚交换物品库存
+        exchange_details = TransactionExchangeItem.objects.filter(transaction=trans).select_related('item')
+        for detail in exchange_details:
+            item = detail.item
+            locked_exchange_item = Item.objects.select_for_update().get(pk=item.pk)
+            locked_exchange_item.unlock_stock(detail.quantity)
 
     messages.success(request, '已强制取消交易并回滚库存')
     return redirect('admin_stats')
@@ -271,6 +303,25 @@ def admin_force_cancel_transaction(request, pk):
 @login_required
 def delist_item(request, pk):
     item = get_object_or_404(Item, pk=pk, seller=request.user)
+
+    # 容错：对账 locked_quantity，避免历史异常导致误判交易中
+    item.reconcile_locked_quantity()
+    
+    # 检查是否有进行中的交易
+    active_transactions = Transaction.objects.filter(
+        item=item,
+        status__in=['pending', 'confirmed']
+    ).exists()
+    
+    active_exchange = TransactionExchangeItem.objects.filter(
+        item=item,
+        transaction__status__in=['pending', 'confirmed']
+    ).exists()
+    
+    if active_transactions or active_exchange or item.locked_quantity > 0:
+        messages.error(request, '该商品有正在进行的交易或已被锁定，无法下架')
+        return redirect('dashboard')
+
     if item.status == 'on_shelf':
         item.status = 'delisted'
         item.save()
@@ -281,6 +332,30 @@ def delist_item(request, pk):
 @login_required
 def toggle_item_status(request, pk):
     item = get_object_or_404(Item, pk=pk, seller=request.user)
+
+    # 容错：对账 locked_quantity，避免历史异常导致误判交易中
+    item.reconcile_locked_quantity()
+    
+    # 检查是否有进行中的交易
+    active_transactions = Transaction.objects.filter(
+        item=item,
+        status__in=['pending', 'confirmed']
+    ).exists()
+    
+    active_exchange = TransactionExchangeItem.objects.filter(
+        item=item,
+        transaction__status__in=['pending', 'confirmed']
+    ).exists()
+    
+    if active_transactions or active_exchange or item.locked_quantity > 0:
+        messages.error(request, '该商品有正在进行的交易或已被锁定，无法更改状态')
+        return redirect('dashboard')
+    
+    # 禁止已售出/已交换/已删除的商品重新上架
+    if item.status in ['sold', 'exchanged', 'deleted']:
+        messages.error(request, '该商品已售出或已交换，无法重新上架')
+        return redirect('dashboard')
+
     if item.status == 'on_shelf':
         item.status = 'delisted'
         item.save(update_fields=['status'])
@@ -292,6 +367,39 @@ def toggle_item_status(request, pk):
             item.status = 'on_shelf'
             item.save(update_fields=['status'])
             messages.success(request, '商品已重新上架')
+    return redirect('dashboard')
+
+
+@login_required
+def delete_item(request, pk):
+    if request.method != 'POST':
+        return redirect('dashboard')
+        
+    item = get_object_or_404(Item, pk=pk, seller=request.user)
+
+    # 容错：对账 locked_quantity，避免历史异常导致误判交易中
+    item.reconcile_locked_quantity()
+    
+    # 检查是否有进行中的交易（作为主商品）
+    active_transactions = Transaction.objects.filter(
+        item=item,
+        status__in=['pending', 'confirmed']
+    ).exists()
+    
+    # 检查是否有进行中的交易（作为交换物品）
+    active_exchange = TransactionExchangeItem.objects.filter(
+        item=item,
+        transaction__status__in=['pending', 'confirmed']
+    ).exists()
+    
+    # 双重检查：如果商品被锁定（locked_quantity > 0），也禁止删除
+    if active_transactions or active_exchange or item.locked_quantity > 0:
+        messages.error(request, '该商品有正在进行的交易或已被锁定，无法删除')
+        return redirect('dashboard')
+        
+    item.status = 'deleted'
+    item.save(update_fields=['status'])
+    messages.success(request, '商品已删除')
     return redirect('dashboard')
 
 
@@ -527,11 +635,33 @@ def create_order(request, pk):
             )
 
             if trans_type == 'exchange':
-                transaction.exchange_items.set(exchange_items)
+                # selected_ids 里的 ID 都是字符串，用于判断是否为已有商品
+                selected_id_set = set(selected_ids)
+
                 for exchange_item in exchange_items:
-                    if exchange_item.status == 'on_shelf':
-                        exchange_item.status = 'delisted'
-                        exchange_item.save(update_fields=['status'])
+                    # 判断是否为已有商品（通过 ID 是否在提交的列表中）
+                    # 新上传的商品虽然也在 exchange_items 里，但其 ID 是刚生成的，肯定不在 request.POST 的 selected_ids 里
+                    is_existing = str(exchange_item.pk) in selected_id_set
+
+                    if is_existing:
+                        # 重新锁定以防并发
+                        locked_exchange_item = Item.objects.select_for_update().get(pk=exchange_item.pk)
+                        
+                        locked_exchange_item.lock_stock(1)
+                        
+                        TransactionExchangeItem.objects.create(
+                            transaction=transaction,
+                            item=locked_exchange_item,
+                            quantity=1
+                        )
+                    else:
+                        # 新上传的商品，直接使用（因为是新创建的，默认 quantity=1, locked=0）
+                        exchange_item.lock_stock(1)
+                        TransactionExchangeItem.objects.create(
+                            transaction=transaction,
+                            item=exchange_item,
+                            quantity=1
+                        )
 
     except ValidationError as exc:
         messages.error(request, str(exc))
@@ -542,10 +672,36 @@ def create_order(request, pk):
 
 @login_required
 def dashboard(request):
-    my_listings = Item.objects.filter(seller=request.user, origin='original').order_by('-created_at')
-    my_assets = Item.objects.filter(seller=request.user, origin='acquired').order_by('-created_at')
-    incoming_orders = Transaction.objects.select_related('item', 'buyer').prefetch_related('exchange_items').filter(seller=request.user).order_by('-created_at')
-    my_orders = Transaction.objects.select_related('item', 'seller').prefetch_related('exchange_items').filter(buyer=request.user).order_by('-created_at')
+    # 容错：清理“没有任何进行中锁定来源”的残留 locked_quantity，避免误显示“交易中”
+    active_lock_qs = TransactionExchangeItem.objects.filter(
+        item=OuterRef('pk'),
+        transaction__status__in=['pending', 'confirmed'],
+    )
+    (
+        Item.objects.filter(seller=request.user, locked_quantity__gt=0)
+        .annotate(has_active_lock=Exists(active_lock_qs))
+        .filter(has_active_lock=False)
+        .update(locked_quantity=0)
+    )
+
+    # 排除已删除的商品，保留已交换、已售出的商品以便查看历史状态
+    my_listings = Item.objects.filter(seller=request.user, origin='original') \
+        .exclude(status='deleted') \
+        .order_by('-created_at')
+    
+    my_assets = Item.objects.filter(seller=request.user, origin='acquired') \
+        .exclude(status='deleted') \
+        .order_by('-created_at')
+        
+    incoming_orders = Transaction.objects.select_related('item', 'buyer').prefetch_related('exchange_items_details__item').filter(seller=request.user).order_by('-created_at')
+    my_orders = Transaction.objects.select_related('item', 'seller').prefetch_related('exchange_items_details__item').filter(buyer=request.user).order_by('-created_at')
+
+    active_orders = (
+        Transaction.objects.select_related('item', 'buyer', 'seller')
+        .prefetch_related('exchange_items_details__item')
+        .filter(Q(buyer=request.user) | Q(seller=request.user), status__in=['pending', 'confirmed'])
+        .order_by('-created_at')
+    )
 
     stats = {
         'active_listings': my_listings.filter(status='on_shelf', quantity__gt=0).count(),
@@ -559,12 +715,50 @@ def dashboard(request):
         ).aggregate(total=Sum('quantity'))['total'] or 0,
     }
 
+    def _paginate(queryset, per_page, param_name):
+        paginator = Paginator(queryset, per_page)
+        page_number = request.GET.get(param_name, 1)
+        try:
+            page_obj = paginator.page(page_number)
+        except PageNotAnInteger:
+            page_obj = paginator.page(1)
+        except EmptyPage:
+            page_obj = paginator.page(paginator.num_pages)
+
+        def _page_url(target_page):
+            params = request.GET.copy()
+            params[param_name] = str(target_page)
+            return '?' + params.urlencode()
+
+        return page_obj, _page_url
+
+    my_listings_page, listings_url = _paginate(my_listings, 9, 'page_listings')
+    my_assets_page, assets_url = _paginate(my_assets, 9, 'page_assets')
+    incoming_orders_page, incoming_url = _paginate(incoming_orders, 6, 'page_incoming')
+    my_orders_page, myorders_url = _paginate(my_orders, 6, 'page_myorders')
+    active_orders_page, active_url = _paginate(active_orders, 6, 'page_active')
+
+    page_links = {
+        'listings_prev': listings_url(my_listings_page.previous_page_number()) if my_listings_page.has_previous() else '',
+        'listings_next': listings_url(my_listings_page.next_page_number()) if my_listings_page.has_next() else '',
+        'assets_prev': assets_url(my_assets_page.previous_page_number()) if my_assets_page.has_previous() else '',
+        'assets_next': assets_url(my_assets_page.next_page_number()) if my_assets_page.has_next() else '',
+        'incoming_prev': incoming_url(incoming_orders_page.previous_page_number()) if incoming_orders_page.has_previous() else '',
+        'incoming_next': incoming_url(incoming_orders_page.next_page_number()) if incoming_orders_page.has_next() else '',
+        'myorders_prev': myorders_url(my_orders_page.previous_page_number()) if my_orders_page.has_previous() else '',
+        'myorders_next': myorders_url(my_orders_page.next_page_number()) if my_orders_page.has_next() else '',
+        'active_prev': active_url(active_orders_page.previous_page_number()) if active_orders_page.has_previous() else '',
+        'active_next': active_url(active_orders_page.next_page_number()) if active_orders_page.has_next() else '',
+    }
+
     return render(request, 'dashboard.html', {
-        'my_listings': my_listings,
-        'my_assets': my_assets,
-        'incoming_orders': incoming_orders,
-        'my_orders': my_orders,
+        'my_listings': my_listings_page,
+        'my_assets': my_assets_page,
+        'incoming_orders': incoming_orders_page,
+        'my_orders': my_orders_page,
+        'active_orders': active_orders_page,
         'stats': stats,
+        'page_links': page_links,
     })
 
 @login_required
@@ -579,16 +773,6 @@ def confirm_transaction(request, pk):
         if trans.status == 'pending':
             trans.status = 'confirmed'
             trans.save(update_fields=['status'])
-
-            if trans.item.quantity == 0:
-                trans.item.status = 'sold' if trans.transaction_type == 'buy' else 'exchanged'
-                trans.item.save(update_fields=['status'])
-
-            if trans.exchange_items.exists():
-                for exchange_item in trans.exchange_items.select_for_update():
-                    if exchange_item.status in ['on_shelf', 'delisted']:
-                        exchange_item.status = 'exchanged'
-                        exchange_item.save(update_fields=['status'])
 
             messages.success(request, '交易已确认')
 
@@ -620,11 +804,13 @@ def cancel_transaction(request, pk):
         except ValidationError:
             pass
 
-        if trans.exchange_items.exists():
-            for exchange_item in trans.exchange_items.select_for_update():
-                if exchange_item.status in ['exchanged', 'delisted'] and exchange_item.quantity > 0:
-                    exchange_item.status = 'on_shelf'
-                    exchange_item.save(update_fields=['status'])
+        # 交换物品回滚
+        exchange_details = TransactionExchangeItem.objects.filter(transaction=trans).select_related('item')
+        for detail in exchange_details:
+            item = detail.item
+            # 重新锁定 Item 行以防并发
+            locked_exchange_item = Item.objects.select_for_update().get(pk=item.pk)
+            locked_exchange_item.unlock_stock(detail.quantity)
 
     messages.success(request, '交易已取消')
     return redirect('dashboard')
@@ -635,7 +821,7 @@ def complete_transaction(request, pk):
     # Let's say buyer confirms completion.
     with db_transaction.atomic():
         trans = get_object_or_404(
-            Transaction.objects.select_for_update().select_related('item', 'buyer', 'seller').prefetch_related('exchange_items'),
+            Transaction.objects.select_for_update().select_related('item', 'buyer', 'seller'),
             pk=pk,
             buyer=request.user,
         )
@@ -643,10 +829,24 @@ def complete_transaction(request, pk):
         if trans.status == 'confirmed':
             trans.status = 'completed'
             trans.save(update_fields=['status'])
+            
+            # 主商品：所有权转移
             clone_item_for_user(trans.item, trans.buyer, trans.quantity)
-            if trans.transaction_type == 'exchange' and trans.exchange_items.exists():
-                for exchange_item in trans.exchange_items.all():
-                    clone_item_for_user(exchange_item, trans.seller, exchange_item.quantity or 1)
+            
+            # 交换物品：扣减库存并转移所有权
+            exchange_details = TransactionExchangeItem.objects.filter(transaction=trans).select_related('item')
+            for detail in exchange_details:
+                item = detail.item
+                locked_exchange_item = Item.objects.select_for_update().get(pk=item.pk)
+                
+                # 1. 解锁库存
+                locked_exchange_item.unlock_stock(detail.quantity)
+                # 2. 永久扣减库存
+                locked_exchange_item.decrease_stock(detail.quantity, 'exchange')
+                
+                # 3. 给卖家创建新物品
+                clone_item_for_user(locked_exchange_item, trans.seller, detail.quantity)
+                
             messages.success(request, '交易已完成')
 
     return redirect('dashboard')

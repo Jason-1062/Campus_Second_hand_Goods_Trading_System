@@ -13,7 +13,7 @@ def get_user_listing_exchange_items(user):
         quantity__gt=0,
         transaction_type__in=['sell', 'exchange', 'both'],
         origin='original'  # 只包括用户自己发布的商品，不包括购买来的商品
-    )
+    ).exclude(exchange_transactions__transaction__status__in=['pending', 'confirmed'])
 
 
 def get_user_purchased_items(user):
@@ -26,7 +26,8 @@ def get_user_purchased_items(user):
         seller=user,
         origin='acquired',
         quantity__gt=0,
-    ).exclude(status__in=['sold', 'exchanged'])
+    ).exclude(status__in=['sold', 'exchanged', 'deleted']) \
+     .exclude(exchange_transactions__transaction__status__in=['pending', 'confirmed'])
 
 
 def get_user_exchange_candidates(user):
@@ -38,11 +39,12 @@ def get_user_exchange_candidates(user):
         status__in=['on_shelf', 'delisted'],
         transaction_type__in=['sell', 'exchange', 'both'],
     )
-    purchased_filter = Q(origin='acquired') & ~Q(status__in=['sold', 'exchanged'])
+    purchased_filter = Q(origin='acquired') & ~Q(status__in=['sold', 'exchanged', 'deleted'])
 
     return (
         Item.objects.filter(seller=user, quantity__gt=0)
         .filter(listing_filter | purchased_filter)
+        .exclude(exchange_transactions__transaction__status__in=['pending', 'confirmed'])
         .distinct()
     )
 

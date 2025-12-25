@@ -18,11 +18,19 @@
 ### 1.2 本项目索引清单
 
 商品表 `trading_item`
-- `idx_item_status_qty_ct`：(`status`, `quantity`, `created_at`) 上架/库存过滤 + 最新排序
+- `idx_item_status_qty_ct`：(`status`, `quantity`, `created_at`) 上架/库存过滤 + 最新排序（首页实际过滤为 `quantity > locked_quantity`）
 - `idx_item_tran_status`：(`transaction_type`, `status`) 交易方式筛选
 - `idx_item_seller_org_ct`：(`seller_id`, `origin`, `created_at`) 我的发布/我的资产
 - `idx_item_price`：(`price`) 价格排序
 - `idx_item_created_at`：(`created_at`) 时间排序
+
+交易交换物品明细表 `trading_transactionexchangeitem`
+- 索引：
+  - `transaction_id`（外键索引，Django 自动创建；用于按交易取明细）
+  - `item_id`（外键索引，Django 自动创建；用于按物品追溯被哪些交易锁定）
+- 约束：
+  - `unique_together(transaction_id, item_id)`（无显式名称，数据库约束名由 Django 生成；防止同一交易重复关联同一物品）
+  - `chk_trans_ex_qty_gt_0`：`quantity > 0`
 
 交易表 `trading_transaction`
 - `idx_trans_seller_st_ct`：(`seller_id`, `status`, `created_at`) 卖家订单列表
@@ -52,13 +60,18 @@
 - `uniq_user_phone`：`phone` 唯一
 - `uniq_user_school_student`：(`school`, `student_id`) 唯一
 - `uniq_conversation_pair`：(`user_a_id`, `user_b_id`) 唯一
+- CartItem：`unique_together(user_id, item_id)`（无显式名称，数据库约束名由 Django 生成）
+- TransactionExchangeItem：`unique_together(transaction_id, item_id)`（无显式名称，数据库约束名由 Django 生成）
 
 检查约束（业务规则）
 - `chk_item_price_gte_0`：`price >= 0`
 - `chk_item_qty_gte_0`：`quantity >= 0`
+- `chk_item_locked_qty_gte_0`：`locked_quantity >= 0`
+- `chk_item_locked_lte_qty`：`locked_quantity <= quantity`
 - `chk_cart_qty_gt_0`：购物车数量 `quantity > 0`
 - `chk_trans_qty_gt_0`：交易数量 `quantity > 0`
 - `chk_trans_buyer_neq_seller`：买家 != 卖家
+- `chk_trans_ex_qty_gt_0`：交换明细数量 `quantity > 0`
 - `chk_conversation_ordered`：`user_a < user_b`（允许旧数据 NULL）
 - `chk_conversation_not_self`：不能与自己创建对话（允许旧数据 NULL）
 
@@ -107,7 +120,7 @@ SELECT @tid;
 ```
 
 说明
-- 交换交易涉及多对多写入（`exchange_items`），完全存储过程化更复杂；建议保持 Django 事务实现。
+- 交换交易涉及明细表写入（`trading_transactionexchangeitem`），完全存储过程化更复杂；建议保持 Django 事务实现。
 
 ---
 

@@ -33,14 +33,12 @@ class ItemUpdateForm(forms.ModelForm):
 class TransactionForm(forms.ModelForm):
     class Meta:
         model = Transaction
-        fields = ['exchange_items']
+        fields = []  # 移除 exchange_items，因为现在通过中间表管理
 
     def __init__(self, user=None, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        queryset = get_user_exchange_candidates(user) if user else Item.objects.none()
-        self.fields['exchange_items'].queryset = queryset
-        self.fields['exchange_items'].required = False
-        self.fields['exchange_items'].help_text = '可多选多个交换物品'
+        # 这里的逻辑需要移到 View 层处理，Form 不再直接绑定 exchange_items
+        pass
 
 
 class ExchangeUploadItemForm(forms.ModelForm):
