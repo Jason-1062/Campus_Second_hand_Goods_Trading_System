@@ -170,6 +170,9 @@
                     </tbody>
                 </table>
             </div>
+            <div class="text-muted tiny mt-2">
+                口径说明：发布商品数=该用户创建过的商品记录数（包含上架/下架/售出/已交换/已删除）；卖出交易数=该用户作为卖家参与的交易记录数；买入交易数=该用户作为买家参与的交易记录数（交易记录数包含待确认/已确认/已完成/已取消）。
+            </div>
         </div>
     </div>
 </div>
@@ -220,39 +223,4 @@
     </div>
 </div>
 
-<div class="row mt-4">
-    <div class="col-12">
-        <div class="glass-card">
-            <h4>用户活跃度统计</h4>
-            <div class="table-responsive">
-                <table class="table table-hover" style="background: transparent;">
-                    <thead>
-                        <tr>
-                            <th>用户名</th>
-                            <th>学校</th>
-                            <th>身份</th>
-                            <th>发布商品数</th>
-                            <th>卖出交易数</th>
-                            <th>买入交易数</th>
-                            <th>注册时间</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for user in user_stats %}
-                        <tr>
-                            <td>{{ user.username }}</td>
-                            <td>{{ user.school }}</td>
-                            <td>{{ user.get_role_display }}</td>
-                            <td>{{ user.item_count }}</td>
-                            <td>{{ user.sell_count }}</td>
-                            <td>{{ user.buy_count }}</td>
-                            <td>{{ user.date_joined|date:"Y-m-d" }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-</div>
 {% endblock %}

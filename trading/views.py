@@ -231,9 +231,9 @@ def admin_stats(request):
 
     # 用户活跃度统计
     user_stats = User.objects.annotate(
-        item_count=Count('items'),
-        buy_count=Count('buy_transactions'),
-        sell_count=Count('sell_transactions')
+        item_count=Count('items', distinct=True),
+        buy_count=Count('buy_transactions', distinct=True),
+        sell_count=Count('sell_transactions', distinct=True)
     ).order_by('-date_joined')
 
     return render(request, 'admin/statistics.html', {
