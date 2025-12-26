@@ -42,7 +42,7 @@ sudo apt install -y nginx python3 python3-venv build-essential pkg-config \
 在项目根目录执行：
 
 ```bash
-cd /root/Campus_Second_hand_Goods_Trading_System
+cd /opt/Campus_Second_hand_Goods_Trading_System
 
 # 安装 uv（如已安装可跳过）
 python3 -m pip install -U uv
@@ -55,7 +55,7 @@ uv sync
 uWSGI 通常需要编译（Linux 上一般没问题）：
 
 ```bash
-cd /root/Campus_Second_hand_Goods_Trading_System
+cd /opt/Campus_Second_hand_Goods_Trading_System
 uv run pip install -U uwsgi
 ```
 
@@ -75,7 +75,7 @@ uv run pip install -U uwsgi
 1）先复制 systemd 服务文件：
 
 ```bash
-sudo cp /root/Campus_Second_hand_Goods_Trading_System/deploy/campus_trading-uwsgi.service \
+sudo cp /opt/Campus_Second_hand_Goods_Trading_System/deploy/campus_trading-uwsgi.service \
   /etc/systemd/system/campus_trading-uwsgi.service
 ```
 
