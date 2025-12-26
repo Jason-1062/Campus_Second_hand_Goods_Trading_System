@@ -1,0 +1,38 @@
+[Unit]
+Description=Campus Trading uWSGI service
+After=network.target
+
+[Service]
+Type=notify
+
+# Run as www-data so it can talk to Nginx via socket.
+User=www-data
+Group=www-data
+
+WorkingDirectory=/opt/Campus_Second_hand_Goods_Trading_System
+
+# Create /run/campus_trading at runtime for the uWSGI socket
+RuntimeDirectory=campus_trading
+RuntimeDirectoryMode=0755
+
+# Logs dir (optional; you can choose another path)
+ExecStartPre=/usr/bin/mkdir -p /var/log/campus_trading
+ExecStartPre=/usr/bin/chown -R www-data:www-data /var/log/campus_trading
+
+# Environment variables for Django
+Environment=DJANGO_SETTINGS_MODULE=campus_trading.settings_prod
+Environment=DJANGO_DEBUG=0
+
+# IMPORTANT: Set these via systemd override (recommended) or edit here.
+#Environment=DJANGO_SECRET_KEY=replace-me
+#Environment=DJANGO_ALLOWED_HOSTS=example.com,1.2.3.4
+#Environment=DJANGO_CSRF_TRUSTED_ORIGINS=https://example.com
+#Environment=DJANGO_USE_HTTPS=1
+
+ExecStart=/opt/Campus_Second_hand_Goods_Trading_System/.venv/bin/uwsgi --ini /opt/Campus_Second_hand_Goods_Trading_System/deploy/uwsgi.ini
+
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

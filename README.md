@@ -59,7 +59,11 @@ uv run python manage.py createsuperuser
 
 ### 5. 启动服务器
 ```bash
+# DEBUG 模式启动
 uv run python manage.py runserver
+
+# 公网访问
+uv run python manage.py runserver 0.0.0.0:8000
 ```
 
 或不激活环境，直接使用：
@@ -90,3 +94,4 @@ uv add <package>
 
 - [数据库设计与运维文档](docs/db_ops.md)：详细介绍数据库索引设计、完整性约束、事务处理、备份恢复、高可用等运维相关内容。
 - [模型结构文档](docs/model.md)：Django Models 的详细结构和关系说明。
+- [生产部署（uWSGI + Nginx）](docs/deploy_uwsgi_nginx.md)：按步骤部署到生产环境（systemd 托管、Nginx 反代、static/media 配置）。
