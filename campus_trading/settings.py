@@ -70,7 +70,7 @@ DATABASES = {
         'ENGINE': 'django.db.backends.mysql',
         'NAME': 'campus_trading_db',
         'USER': 'root',      # Replace with your MySQL username
-        'PASSWORD': 'lbjiang226015',      # Replace with your MySQL password
+        'PASSWORD': 'Lbjiang208023@',      # Replace with your MySQL password
         'HOST': 'localhost',
         'PORT': '3306',
     }
